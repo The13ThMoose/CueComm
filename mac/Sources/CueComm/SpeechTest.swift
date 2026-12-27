@@ -87,12 +87,12 @@ enum SpeechTest {
         }
     }
 
-    private static func authorise() -> Bool {
+    static func authorise() -> Bool {
         var status = SFSpeechRecognizer.authorizationStatus()
         if status == .notDetermined {
             let sem = DispatchSemaphore(value: 0)
             SFSpeechRecognizer.requestAuthorization { s in status = s; sem.signal() }
-            _ = sem.wait(timeout: .now() + 120)
+            _ = sem.wait(timeout: .now() + 900)
         }
         return status == .authorized
     }
@@ -101,7 +101,7 @@ enum SpeechTest {
 
     struct Clip { let name: String; let samples: [Float]; let text: String }
 
-    private static func loadClips(_ dir: URL) -> [Clip] {
+    static func loadClips(_ dir: URL) -> [Clip] {
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
             .filter { ["wav", "aiff", "aif"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
         return files.compactMap { f in
@@ -157,7 +157,7 @@ enum SpeechTest {
     }
 
     /// RMS over the active part of a clip (blocks within 25 dB of the loudest), the level a person would call "the level".
-    private static func activeRMS(_ s: [Float]) -> Float {
+    static func activeRMS(_ s: [Float]) -> Float {
         let block = 480
         var rmsList: [Float] = []
         var i = 0
@@ -272,10 +272,12 @@ enum SpeechTest {
 
     // MARK: Real path
 
-    /// The production path: an 8-input device buffer goes through DeviceCapture.ingest into a SpeechPipe, at real time.
-    /// Speech sits on input 3 at -42 dBFS; the other inputs carry noise, to prove the right one is read.
+    /// The production path, at real time: a 64-input device buffer list goes through HALReader.render (what the soundcard's IOProc
+    /// calls), the rings, DeviceCapture's conditioning and into a SpeechPipe. Speech sits on input 32 at -42 dBFS (the input a
+    /// real channel of this setup uses); every other input carries hiss, to prove the right one is read.
     private static func endToEnd(clips: [Clip], locale: Locale) {
-        out("\nEND TO END (real time, DeviceCapture → InputConditioner → SpeechPipe, 8 inputs, speech on input 3 at -42 dBFS)")
+        let inputIndex = 31
+        out("\nEND TO END (real time, HALReader → DeviceCapture → InputConditioner → SpeechPipe, 64 inputs, speech on input \(inputIndex + 1) at -42 dBFS)")
         let (signal, reference) = sequence(clips: clips, level: -42)
         let id = UUID()
         let pipe = SpeechPipe(channelID: id, locale: locale, onDeviceOnly: true, silence: 1.2)
@@ -283,35 +285,39 @@ enum SpeechTest {
         let lock = NSLock()
         var commits: [String] = []
         pipe.onCommit = { _, text, _ in lock.lock(); commits.append(text); lock.unlock() }
-        pipe.onStatus = { _, s in out("   status: \(s)") }
-        capture.set(pipe: pipe, channel: 2, options: .init())
+        pipe.onStatus = { _, s in out("   status: \(s ?? "working again")") }
+        capture.reader.setLayoutForTesting(HALReader.Layout(streams: [HALReader.Stream(channels: 64, format: .float32)]), rate: 48_000)
+        capture.set(pipe: pipe, channel: inputIndex, options: .init())
         pipe.start()
+        capture.start(io: false)
 
-        // More than two channels need an explicit layout, like a real multichannel soundcard reports.
-        let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 8)!
-        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channelLayout: layout)
         var rng = SplitMix(seed: 5)
         let hiss = noise(count: signal.count, rms: powf(10, -45.0 / 20), rng: &rng)
-        var i = 0, sampleTime: AVAudioFramePosition = 0
-        let frames = 2048
+        var i = 0
+        var sampleTime: Float64 = 0
+        let frames = 512                                    // a typical device buffer
+        let list = AudioBufferList.allocate(maximumBuffers: 1)
+        let size = frames * 64 * 4
+        let mem = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+        defer { mem.deallocate(); free(list.unsafeMutablePointer) }
+        list[0] = AudioBuffer(mNumberChannels: 64, mDataByteSize: UInt32(size), mData: mem)
+        let p = mem.assumingMemoryBound(to: Float.self)
         let t0 = Date()
         while i < signal.count {
             let n = min(frames, signal.count - i)
-            let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n))!
-            buf.frameLength = AVAudioFrameCount(n)
-            for c in 0..<8 {
-                let p = buf.floatChannelData![c]
-                for k in 0..<n { p[k] = c == 2 ? signal[i + k] : hiss[i + k] }
+            for k in 0..<n {
+                for c in 0..<64 { p[k * 64 + c] = c == inputIndex ? signal[i + k] : hiss[i + k] }
             }
-            capture.ingest(buf, time: AVAudioTime(sampleTime: sampleTime, atRate: 48_000))
-            sampleTime += AVAudioFramePosition(n)
+            list[0].mDataByteSize = UInt32(n * 64 * 4)
+            capture.reader.render(input: list.unsafePointer, output: nil, sampleTime: sampleTime, timeValid: true)
+            sampleTime += Float64(n)
             i += n
-            let due = t0.addingTimeInterval(Double(i) / 48_000)
-            let wait = due.timeIntervalSinceNow
+            let wait = t0.addingTimeInterval(Double(i) / 48_000).timeIntervalSinceNow
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }
         }
         Thread.sleep(forTimeInterval: 3)
         pipe.stop()
+        capture.stop()
         Thread.sleep(forTimeInterval: 0.5)
         lock.lock(); let text = commits.joined(separator: " "); let n = commits.count; lock.unlock()
         out("   commits: \(n)")

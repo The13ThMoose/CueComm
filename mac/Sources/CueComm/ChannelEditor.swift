@@ -125,15 +125,20 @@ struct ChannelEditorView: View {
             if let device {
                 Text("Pick the input this channel listens to. Speak or play into an input and watch its meter move.")
                     .font(.system(size: 14)).foregroundStyle(Theme.dim)
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(0..<device.inputChannels, id: \.self) { i in
-                            InputRow(index: i, name: device.name(ofInput: i), level: monitor.levels[safe: i] ?? 0,
-                                     color: ch.color, selected: ch.inputChannel == i) { ch.inputChannel = i }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 4) {
+                            ForEach(0..<device.inputChannels, id: \.self) { i in
+                                InputRow(index: i, name: device.name(ofInput: i), level: monitor.levels[safe: i] ?? 0,
+                                         color: ch.color, selected: ch.inputChannel == i) { ch.inputChannel = i }
+                                    .id(i)
+                            }
                         }
                     }
+                    .frame(maxHeight: 250)
+                    // With 32 or 64 inputs the chosen one would otherwise be out of sight when the editor opens.
+                    .onAppear { if ch.inputChannel < device.inputChannels { proxy.scrollTo(ch.inputChannel, anchor: .center) } }
                 }
-                .frame(maxHeight: 250)
                 if let err = monitor.error { Text(err).font(.system(size: 13)).foregroundStyle(Theme.danger) }
                 if ch.inputChannel >= device.inputChannels {
                     Text("Input \(ch.inputChannel + 1) is not on this soundcard. Pick one of its inputs above.")
@@ -160,18 +165,20 @@ struct ChannelEditorView: View {
             }
             Text(verdict.text).font(.system(size: 14)).foregroundStyle(verdict.color)
             Toggle("Even out the level", isOn: $ch.autoLevel).toggleStyle(.switch).tint(Theme.orange)
-            Text("Raises a quiet send and tames a loud one, so the recogniser always hears speech at a good level.")
+            Text("Raises a quiet send and tames a loud one, so the recogniser always hears speech at a good level. Switch it off to set the gain by hand.")
                 .font(.system(size: 13)).foregroundStyle(Theme.faint)
             Toggle("Ignore noise between speech", isOn: $ch.speechGate).toggleStyle(.switch).tint(Theme.orange)
             Text("Only passes the audio to the recogniser while someone speaks. Turn it off for a very quiet or very noisy input that gets cut off.")
                 .font(.system(size: 13)).foregroundStyle(Theme.faint)
-            HStack(spacing: 12) {
-                Text(ch.autoLevel ? "Extra gain" : "Gain").font(.system(size: 14, weight: .semibold))
-                Slider(value: $ch.inputGainDB, in: -12...36, step: 1).tint(Theme.orange)
-                Text("\(ch.inputGainDB >= 0 ? "+" : "")\(Int(ch.inputGainDB)) dB")
-                    .font(.system(size: 14, weight: .bold).monospacedDigit()).frame(width: 58, alignment: .trailing)
+            if !ch.autoLevel {
+                HStack(spacing: 12) {
+                    Text("Gain").font(.system(size: 14, weight: .semibold))
+                    Slider(value: $ch.inputGainDB, in: -12...36, step: 1).tint(Theme.orange)
+                    Text("\(ch.inputGainDB >= 0 ? "+" : "")\(Int(ch.inputGainDB)) dB")
+                        .font(.system(size: 14, weight: .bold).monospacedDigit()).frame(width: 58, alignment: .trailing)
+                }
+                .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
         }
     }
 

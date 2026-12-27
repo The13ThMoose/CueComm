@@ -28,11 +28,20 @@ forward TCP port 47800 on the router of the Mac being called, or put both Macs o
 VPN such as Tailscale and use its address. Connections are not encrypted.
 
 Soundcards and Dante Virtual Soundcard:
-Choose the soundcard by name in each channel's settings instead of "System default": the
-default can switch to a one-input microphone and the channel would then lose its input.
-The channel's settings show the peak level of the selected input in dBFS. "Even out the
-level" and "Ignore noise between speech" prepare the audio for the recogniser; use the gain
-slider on a very quiet send. If the channel's status line reports dropouts, raise the
-latency in the Dante Virtual Soundcard window.
+CueComm reads every input of the soundcard (64 on Dante Virtual Soundcard). Choose the
+soundcard by name in each channel's settings instead of "System default": the default can
+switch to a one-input microphone and the channel would then lose its input. In Dante
+Virtual Soundcard, press Start first; CueComm needs the microphone permission once.
+The channel's settings list every input with its own meter and show the peak level of the
+selected input in dBFS. The channel's status line in the channel list says what is wrong
+(no permission, card not delivering audio, dropouts, no signal, too quiet, clipping). If
+it reports dropouts, raise the latency in the Dante Virtual Soundcard window. "Even out the
+level" and "Ignore noise between speech" prepare the audio for the recogniser. Leave "Even
+out the level" on; switch it off only if you want to set the gain by hand.
+
+Several channels at once:
+Use macOS 26 or newer. There, Norwegian, English and many other languages are
+recognised on the Mac for all channels at the same time. On macOS 14 and 15, and for
+languages without this engine, only one channel at a time is recognised reliably.
 
 Requires macOS 14 or newer (macOS 15 or newer for translation).

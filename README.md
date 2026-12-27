@@ -29,7 +29,7 @@ Android device in the session.
 
 | | File | Needs |
 |---|---|---|
-| Mac | [`CueComm.dmg`](https://github.com/The13ThMoose/CueComm/releases/latest/download/CueComm.dmg) | macOS 14 or later, Intel or Apple Silicon. Not notarised: macOS asks you to allow it once. |
+| Mac | [`CueComm.dmg`](https://github.com/The13ThMoose/CueComm/releases/latest/download/CueComm.dmg) | macOS 14 or later, Intel or Apple Silicon; several channels at once need macOS 26. Not notarised: macOS asks you to allow it once. |
 | Android | [`CueComm.apk`](https://github.com/The13ThMoose/CueComm/releases/latest/download/CueComm.apk) | Android 8.0 or later. Installs from outside Google Play. |
 
 The [website](https://the13thmoose.github.io/CueComm/) has the install steps for both, with the SHA-256 of each file.
@@ -77,6 +77,8 @@ This is a beta.
   connection or VPN.
 - Android speaks into one channel at a time (the system recogniser uses one microphone); the Mac listens to one input per
   channel. There is no iPhone or iPad version.
+- Several Mac channels transcribing at the same time need macOS 26 or later; on macOS 14 and 15 expect one at a time.
+- Not tested yet: a real Dante Virtual Soundcard, and soundcards with signal on a high input.
 - Connections are not encrypted: use a VPN such as Tailscale on networks you do not trust.
 
 ## Licence

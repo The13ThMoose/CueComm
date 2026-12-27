@@ -200,6 +200,11 @@ final class AppStore: ObservableObject {
         }
         if ProcessInfo.processInfo.environment["CUECOMM_DEMO"] != nil {
             loadDemo(); showCues = true
+            // CUECOMM_DEMO_INPUT="<device uid>|<0-based input>" points the first channel at that input (to look at the editor on a big card).
+            if let spec = ProcessInfo.processInfo.environment["CUECOMM_DEMO_INPUT"], !channels.isEmpty {
+                let parts = spec.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                if parts.count == 2, let n = Int(parts[1]) { channels[0].deviceUID = parts[0].isEmpty ? nil : parts[0]; channels[0].inputChannel = n }
+            }
             switch ProcessInfo.processInfo.environment["CUECOMM_DEMO"] {
             case "editor": showCues = false; editor = EditorTarget(channel: channels[0], isNew: false)
             case "session", "manual": showCues = false; sessionSheet = true

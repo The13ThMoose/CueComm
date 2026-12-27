@@ -4,7 +4,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        if SpeechTest.requested { SpeechTest.run { NSApp.terminate(nil) } }
+        // The harnesses can run one after the other in one launch, so a permission question is answered only once.
+        var harnesses: [(@escaping () -> Void) -> Void] = []
+        if SpeechTest.requested { harnesses.append(SpeechTest.run) }
+        if MockTest.requested { harnesses.append(MockTest.run) }
+        if HALTest.requested { harnesses.append(HALTest.run) }
+        guard !harnesses.isEmpty else { return }
+        func run(_ i: Int) {
+            if i == harnesses.count { NSApp.terminate(nil) } else { harnesses[i]({ run(i + 1) }) }
+        }
+        run(0)
     }
     // Keep running (and keep listening) after the window is closed, like a show-control tool should.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -17,7 +26,7 @@ struct CueCommApp: App {
 
     init() {
         // The measurement harness must never read or write the user's real setup, history or network session.
-        if SpeechTest.requested {
+        if SpeechTest.requested || MockTest.requested || HALTest.requested {
             let dir = NSTemporaryDirectory() + "cuecomm-speechtest-" + UUID().uuidString
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             setenv("CUECOMM_SUPPORT_DIR", dir, 1)

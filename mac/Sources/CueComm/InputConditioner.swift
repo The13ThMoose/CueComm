@@ -170,7 +170,9 @@ final class InputConditioner {
             if open && level > openAt {
                 speechDB = speechDB.map { $0 * 0.97 + level * 0.03 } ?? level
             }
-            let want = (speechDB.map { Self.targetDB - $0 } ?? 0) + o.gainDB
+            // The automatic level decides alone. A manual gain added on top pushed speech into the limiter: 19 dB extra took
+            // the words the recogniser got wrong from 9 % to 59 %. The manual gain is for when the automatic level is off.
+            let want = speechDB.map { Self.targetDB - $0 } ?? 0
             let wantDB = max(-12, min(36, want))
             let wantLin = powf(10, wantDB / 20)
             gain = (!wasOpen && open) ? wantLin : gain + (wantLin - gain) * 0.05
